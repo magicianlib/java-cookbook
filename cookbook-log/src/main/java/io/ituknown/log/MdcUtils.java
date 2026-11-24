@@ -6,6 +6,7 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
  * MDC 工具类，提供链路追踪 ID 等常用上下文字段的设置与获取。
@@ -67,13 +68,6 @@ public final class MdcUtils {
         }
     }
 
-    /**
-     * 在新的链路作用域中执行操作，自动生成随机 traceId。
-     * <p>
-     * 操作结束后恢复进入作用域前的链路标识，不影响外层链路。
-     *
-     * @param runnable 要执行的操作
-     */
     public static void withTraceScope(Runnable runnable) {
         withTraceScope(UUID.randomUUID().toString().replace("-", ""), runnable);
     }
@@ -91,6 +85,32 @@ public final class MdcUtils {
         try {
             withTrace(traceId);
             runnable.run();
+        } finally {
+            if (mdc == null) {
+                MDC.remove(TRACE_ID);
+            } else {
+                MDC.put(TRACE_ID, mdc);
+            }
+        }
+    }
+
+    public static <T> T withTraceScopeValue(Supplier<T> supplier) {
+        return withTraceScopeValue(UUID.randomUUID().toString().replace("-", ""), supplier);
+    }
+
+    /**
+     * 在新的链路作用域中执行操作。
+     * <p>
+     * 若当前已有链路标识，则拼接形成嵌套链路；操作结束后恢复进入作用域前的状态。
+     *
+     * @param traceId  链路追踪 ID，为空则不设置并记录警告日志
+     * @param supplier 要执行的操作（带返回值）
+     */
+    public static <T> T withTraceScopeValue(String traceId, Supplier<T> supplier) {
+        String mdc = getMdc();
+        try {
+            withTrace(traceId);
+            return supplier.get();
         } finally {
             if (mdc == null) {
                 MDC.remove(TRACE_ID);
