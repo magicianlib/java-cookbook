@@ -1,13 +1,15 @@
 package io.ituknown.crypto.rsa;
 
-import io.ituknown.crypto.Base64;
 import io.ituknown.crypto.Require;
+import org.bouncycastle.jce.provider.BouncyCastleProvider;
 
-import java.nio.charset.StandardCharsets;
 import java.security.*;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * 常见的 HashWithRsa 组合算法，用于数据签名与验签。
@@ -39,40 +41,50 @@ import java.util.Map;
  * @see RsaUtils
  */
 public enum HashWithRsa {
-    SHA256withRSA,
-    SHA384withRSA,
-    SHA512withRSA,
+    SHA256("SHA256withRSA"),
+    SHA384("SHA384withRSA"),
+    SHA512("SHA512withRSA"),
     /**
-     * @deprecated MD5 已被密码学攻破，仅保留用于兼容已有数据；新场景请使用 {@link #SHA256withRSA} 及以上。
+     * @deprecated MD5 已被密码学攻破，仅保留用于兼容已有数据；新场景请使用 {@link #SHA256} 及以上。
      */
     @Deprecated
-    MD5withRSA,
+    MD5("MD5withRSA"),
     /**
-     * @deprecated SHA-1 已被密码学攻破，仅保留用于兼容已有数据；新场景请使用 {@link #SHA256withRSA} 及以上。
+     * @deprecated SHA-1 已被密码学攻破，仅保留用于兼容已有数据；新场景请使用 {@link #SHA256} 及以上。
      */
     @Deprecated
-    SHA1withRSA,
+    SHA1("SHA1withRSA"),
     ;
+
+    private final String algorithm;
+
+    HashWithRsa(String algorithm) {
+        this.algorithm = algorithm;
+    }
 
     private static final Map<String, HashWithRsa> CACHE;
 
     static {
-        Map<String, HashWithRsa> map = new HashMap<>(values().length);
-        for (HashWithRsa alg : values()) {
-            map.put(alg.name().toLowerCase(Locale.ROOT), alg);
+        if (Security.getProvider(BouncyCastleProvider.PROVIDER_NAME) == null) {
+            Security.addProvider(new BouncyCastleProvider());
         }
-        CACHE = map;
+
+        Map<String, HashWithRsa> map = new HashMap<>();
+        for (HashWithRsa e : values()) {
+            map.put(e.algorithm.toLowerCase(Locale.ROOT), e);
+        }
+        CACHE = Collections.unmodifiableMap(map);
     }
 
     /**
      * 按算法名称解析为对应的 {@link HashWithRsa} 枚举（忽略大小写）。
      * <p>
-     * 本类未单独定义算法名字段，因此匹配对象即<b>枚举常量名</b>（如 {@code "SHA256withRSA"}、{@code "MD5withRSA"}），
-     * 也就是 {@link #name()} 的返回值。例如 {@code HashWithRsa.of("sha256withrsa")} 返回 {@link #SHA256withRSA}。
+     * 匹配对象是<b>算法名字段</b>（如 {@code "SHA256withRSA"}、{@code "MD5withRSA"}），而非枚举常量名（如 {@code "SHA256"}）。
+     * 例如 {@code HashWithRsa.of("sha256withrsa")} 返回 {@link #SHA256}。
      * <p>
      * 未找到匹配项时返回 {@code null}，<b>不抛出异常</b>；入参为 {@code null} 同样返回 {@code null}。
      *
-     * @param algorithm 算法名称（忽略大小写，即枚举常量名）
+     * @param algorithm 算法名称（忽略大小写，即算法名字段的取值）
      * @return 匹配的枚举；不存在则返回 {@code null}
      */
     public static HashWithRsa of(String algorithm) {
@@ -86,7 +98,7 @@ public enum HashWithRsa {
      * 私钥签名。
      *
      * @param priKey    私钥
-     * @param plaintext 原文字节（非 Base64）
+     * @param plaintext 原文字节
      * @return 签名字节
      * @throws IllegalArgumentException priKey 或 plaintext 为 null
      * @throws NoSuchAlgorithmException 当前环境不支持该算法
@@ -94,45 +106,32 @@ public enum HashWithRsa {
      * @throws SignatureException       签名引擎异常
      */
     public byte[] signature(PrivateKey priKey, byte[] plaintext)
-            throws NoSuchAlgorithmException, InvalidKeyException, SignatureException {
+            throws NoSuchAlgorithmException, InvalidKeyException, SignatureException, NoSuchProviderException {
         Require.requireNonNull(priKey, "priKey");
         Require.requireNonNull(plaintext, "plaintext");
-        Signature spi = Signature.getInstance(name());
+
+        Signature spi = Signature.getInstance(algorithm, BouncyCastleProvider.PROVIDER_NAME);
         spi.initSign(priKey);
         spi.update(plaintext);
         return spi.sign();
     }
 
-    /**
-     * 私钥签名（UTF-8 明文）。
-     *
-     * @param priKey    私钥
-     * @param plaintext 原文（UTF-8 字符串）
-     * @return 签名字节
-     */
-    public byte[] signature(PrivateKey priKey, String plaintext)
-            throws NoSuchAlgorithmException, InvalidKeyException, SignatureException {
-        return signature(priKey, plaintext.getBytes(StandardCharsets.UTF_8));
+    public <R> R signature(PrivateKey priKey, Supplier<byte[]> plaintext, Function<byte[], R> encoder)
+            throws NoSuchAlgorithmException, InvalidKeyException, SignatureException, NoSuchProviderException {
+        Require.requireNonNull(plaintext, "plaintext");
+        Require.requireNonNull(encoder, "encoder");
+
+        byte[] signature = signature(priKey, plaintext.get());
+        return encoder.apply(signature);
     }
 
-    /**
-     * 私钥签名便捷方法：UTF-8 明文 → Base64 签名（最常用，便于放入 Header / JSON 等场景传输）。
-     *
-     * @param priKey    私钥
-     * @param plaintext 原文（UTF-8 字符串）
-     * @return Base64 签名
-     */
-    public String signatureToBase64(PrivateKey priKey, String plaintext)
-            throws NoSuchAlgorithmException, InvalidKeyException, SignatureException {
-        return Base64.toString(signature(priKey, plaintext));
-    }
 
     /**
-     * 验签。
+     * 公钥验签。
      *
      * @param pubKey    公钥
      * @param plaintext 原文字节
-     * @param signature 签名字节（非 Base64）
+     * @param signature 签名字节
      * @return true 表示验签通过（消息未被篡改且确为对应私钥所签）
      * @throws IllegalArgumentException 任一参数为 null
      * @throws NoSuchAlgorithmException 当前环境不支持该算法
@@ -140,43 +139,22 @@ public enum HashWithRsa {
      * @throws SignatureException       验签引擎异常
      */
     public boolean verify(PublicKey pubKey, byte[] plaintext, byte[] signature)
-            throws NoSuchAlgorithmException, InvalidKeyException, SignatureException {
+            throws NoSuchAlgorithmException, InvalidKeyException, SignatureException, NoSuchProviderException {
         Require.requireNonNull(pubKey, "pubKey");
         Require.requireNonNull(plaintext, "plaintext");
         Require.requireNonNull(signature, "signature");
-        Signature spi = Signature.getInstance(name());
+
+        Signature spi = Signature.getInstance(algorithm, BouncyCastleProvider.PROVIDER_NAME);
         spi.initVerify(pubKey);
         spi.update(plaintext);
         return spi.verify(signature);
     }
 
-    /**
-     * 验签（UTF-8 明文）。
-     *
-     * @param pubKey    公钥
-     * @param plaintext 原文（UTF-8 字符串）
-     * @param signature 签名字节（非 Base64）
-     * @return true 表示验签通过
-     */
-    public boolean verify(PublicKey pubKey, String plaintext, byte[] signature)
-            throws NoSuchAlgorithmException, InvalidKeyException, SignatureException {
-        return verify(pubKey, plaintext.getBytes(StandardCharsets.UTF_8), signature);
-    }
+    public boolean verify(PublicKey pubKey, Supplier<byte[]> plaintext, Supplier<byte[]> signature)
+            throws NoSuchAlgorithmException, InvalidKeyException, SignatureException, NoSuchProviderException {
+        Require.requireNonNull(plaintext, "plaintext");
+        Require.requireNonNull(signature, "signature");
 
-    /**
-     * 验签便捷方法：UTF-8 明文 + Base64 签名。与 {@link #signatureToBase64} 配对，是最常用的往返组合。
-     * <p>
-     * 输入的 Base64 签名会先去除所有空白与换行符，因此单行或多行（例如直接复制带换行的签名）均可正确解析。
-     *
-     * @param pubKey          公钥
-     * @param plaintext       原文（UTF-8 字符串）
-     * @param base64Signature Base64 签名（允许含换行/空白）
-     * @return true 表示验签通过
-     * @throws IllegalArgumentException 任一参数为 null
-     */
-    public boolean verifyFromBase64(PublicKey pubKey, String plaintext, String base64Signature)
-            throws NoSuchAlgorithmException, InvalidKeyException, SignatureException {
-        Require.requireNonNull(base64Signature, "base64Signature");
-        return verify(pubKey, plaintext, Base64.toByte(base64Signature));
+        return verify(pubKey, plaintext.get(), signature.get());
     }
 }

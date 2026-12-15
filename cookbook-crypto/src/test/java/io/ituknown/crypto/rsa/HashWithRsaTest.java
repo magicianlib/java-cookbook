@@ -1,94 +1,124 @@
 package io.ituknown.crypto.rsa;
 
+import io.ituknown.crypto.Base64;
+
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 public class HashWithRsaTest {
 
-    private static java.security.KeyPair newKeyPair() throws Exception {
-        java.security.KeyPairGenerator g = java.security.KeyPairGenerator.getInstance("RSA");
+    private static KeyPair newKeyPair() throws Exception {
+        KeyPairGenerator g = KeyPairGenerator.getInstance("RSA");
         g.initialize(2048);
         return g.generateKeyPair();
     }
 
-    @Test
-    public void testSignatureAndVerifyRoundTripBytes() throws Exception {
-        java.security.KeyPair kp = newKeyPair();
-        byte[] data = "hello,world".getBytes(StandardCharsets.UTF_8);
-        byte[] sig = HashWithRsa.SHA256withRSA.signature(kp.getPrivate(), data);
-        Assertions.assertTrue(HashWithRsa.SHA256withRSA.verify(kp.getPublic(), data, sig));
+    private static byte[] bytes(String s) {
+        return s.getBytes(StandardCharsets.UTF_8);
     }
 
     @Test
-    public void testSignatureToBase64AndVerifyFromBase64RoundTrip() throws Exception {
-        java.security.KeyPair kp = newKeyPair();
-        String sig = HashWithRsa.SHA256withRSA.signatureToBase64(kp.getPrivate(), "hello,world");
-        Assertions.assertTrue(HashWithRsa.SHA256withRSA.verifyFromBase64(kp.getPublic(), "hello,world", sig));
+    public void testSignatureAndVerifyRoundTripBytes() throws Exception {
+        KeyPair kp = newKeyPair();
+        byte[] data = bytes("hello,world");
+        byte[] sig = HashWithRsa.SHA256.signature(kp.getPrivate(), data);
+        Assertions.assertTrue(HashWithRsa.SHA256.verify(kp.getPublic(), data, sig));
+    }
+
+    /** 编码器形态：签名结果经编码函数（Base64）返回字符串，验签侧延迟取原文与签名再解码。 */
+    @Test
+    public void testBase64RoundTripWithEncoderAndSuppliers() throws Exception {
+        KeyPair kp = newKeyPair();
+        String sig = HashWithRsa.SHA256.signature(kp.getPrivate(), () -> bytes("hello,world"), Base64::toString);
+        Assertions.assertTrue(HashWithRsa.SHA256.verify(kp.getPublic(), () -> bytes("hello,world"), () -> Base64.toByte(sig)));
+    }
+
+    /** 编码器传恒等函数时直接取回签名字节，与字节形态等价。 */
+    @Test
+    public void testIdentityEncoderReturnsRawBytes() throws Exception {
+        KeyPair kp = newKeyPair();
+        byte[] sig = HashWithRsa.SHA256.signature(kp.getPrivate(), () -> bytes("hello,world"), Function.identity());
+        Assertions.assertTrue(HashWithRsa.SHA256.verify(kp.getPublic(), bytes("hello,world"), sig));
     }
 
     @Test
     public void testVerifyRejectsWrongKey() throws Exception {
-        java.security.KeyPair signKp = newKeyPair();
-        java.security.KeyPair otherKp = newKeyPair();
-        byte[] sig = HashWithRsa.SHA256withRSA.signature(signKp.getPrivate(), "hello,world");
-        Assertions.assertFalse(HashWithRsa.SHA256withRSA.verify(otherKp.getPublic(), "hello,world", sig));
+        KeyPair signKp = newKeyPair();
+        KeyPair otherKp = newKeyPair();
+        byte[] sig = HashWithRsa.SHA256.signature(signKp.getPrivate(), bytes("hello,world"));
+        Assertions.assertFalse(HashWithRsa.SHA256.verify(otherKp.getPublic(), bytes("hello,world"), sig));
     }
 
     @Test
     public void testVerifyRejectsTamperedPlaintext() throws Exception {
-        java.security.KeyPair kp = newKeyPair();
-        byte[] sig = HashWithRsa.SHA256withRSA.signature(kp.getPrivate(), "hello,world");
-        Assertions.assertFalse(HashWithRsa.SHA256withRSA.verify(kp.getPublic(), "tampered", sig));
+        KeyPair kp = newKeyPair();
+        byte[] sig = HashWithRsa.SHA256.signature(kp.getPrivate(), bytes("hello,world"));
+        Assertions.assertFalse(HashWithRsa.SHA256.verify(kp.getPublic(), bytes("tampered"), sig));
     }
 
     @Test
-    public void testNullArgsRejected() {
+    public void testNullArgsRejected() throws Exception {
+        KeyPair kp = newKeyPair();
+
         Assertions.assertThrows(IllegalArgumentException.class,
-                () -> HashWithRsa.SHA256withRSA.signature(null, (byte[]) null));
+                () -> HashWithRsa.SHA256.signature(null, (byte[]) null));
         Assertions.assertThrows(IllegalArgumentException.class,
-                () -> HashWithRsa.SHA256withRSA.verify(null, (byte[]) null, null));
+                () -> HashWithRsa.SHA256.verify(null, (byte[]) null, null));
+
+        // 编码器形态：原文延迟来源或编码函数为 null
         Assertions.assertThrows(IllegalArgumentException.class,
-                () -> HashWithRsa.SHA256withRSA.verifyFromBase64(null, null, null));
+                () -> HashWithRsa.SHA256.signature(kp.getPrivate(), null, Base64::toString));
+        Assertions.assertThrows(IllegalArgumentException.class,
+                () -> HashWithRsa.SHA256.signature(kp.getPrivate(), () -> bytes("hello,world"), null));
+        Assertions.assertThrows(IllegalArgumentException.class,
+                () -> HashWithRsa.SHA256.verify(kp.getPublic(), (Supplier<byte[]>) null, null));
     }
 
-    /** Base64 签名允许含换行（与 RsaKeys.parse*Base64 行为一致）。 */
+    /** Base64 签名允许含换行（解码前会去除空白，与 RsaKeys 解析 PEM 的行为一致）。 */
     @Test
-    public void testVerifyFromBase64AcceptsNewlines() throws Exception {
-        java.security.KeyPair kp = newKeyPair();
-        String sig = HashWithRsa.SHA256withRSA.signatureToBase64(kp.getPrivate(), "hello,world");
-        StringBuilder multiLine = new StringBuilder();
-        for (int i = 0; i < sig.length(); i += 64) {
-            multiLine.append(sig, i, Math.min(i + 64, sig.length())).append('\n');
-        }
-        Assertions.assertTrue(
-                HashWithRsa.SHA256withRSA.verifyFromBase64(kp.getPublic(), "hello,world", multiLine.toString()));
+    public void testVerifyBase64AcceptsNewlines() throws Exception {
+        KeyPair kp = newKeyPair();
+        String sig = HashWithRsa.SHA256.signature(kp.getPrivate(), () -> bytes("hello,world"), Base64::toString);
+        Assertions.assertTrue(HashWithRsa.SHA256.verify(kp.getPublic(), () -> bytes("hello,world"), () -> Base64.toByte(wrap(sig))));
     }
 
-    /** @Deprecated 算法仍可工作（兼容旧数据）。 */
+    /** 已作废算法仍可工作（兼容旧数据）。 */
     @SuppressWarnings("deprecation")
     @Test
     public void testDeprecatedAlgorithmsStillWork() throws Exception {
-        java.security.KeyPair kp = newKeyPair();
-        for (HashWithRsa alg : new HashWithRsa[]{HashWithRsa.MD5withRSA, HashWithRsa.SHA1withRSA}) {
-            byte[] sig = alg.signature(kp.getPrivate(), "hello,world");
-            Assertions.assertTrue(alg.verify(kp.getPublic(), "hello,world", sig), alg.name());
+        KeyPair kp = newKeyPair();
+        for (HashWithRsa alg : new HashWithRsa[]{HashWithRsa.MD5, HashWithRsa.SHA1}) {
+            byte[] sig = alg.signature(kp.getPrivate(), bytes("hello,world"));
+            Assertions.assertTrue(alg.verify(kp.getPublic(), bytes("hello,world"), sig), alg.name());
         }
     }
 
-    /** of() 按枚举常量名解析（忽略大小写）；未匹配或入参为 null 时返回 null，不抛异常。 */
+    /** of() 按算法名解析（忽略大小写）；未匹配或入参为 null 时返回 null，不抛异常。 */
     @SuppressWarnings("deprecation")
     @Test
     public void testOf() {
-        Assertions.assertEquals(HashWithRsa.SHA256withRSA, HashWithRsa.of("SHA256withRSA"));
-        Assertions.assertEquals(HashWithRsa.SHA256withRSA, HashWithRsa.of("sha256withrsa"));
-        Assertions.assertEquals(HashWithRsa.SHA512withRSA, HashWithRsa.of("SHA512withRSA"));
-        Assertions.assertEquals(HashWithRsa.MD5withRSA, HashWithRsa.of("MD5withRSA"));
-        Assertions.assertEquals(HashWithRsa.SHA1withRSA, HashWithRsa.of("SHA1withRSA"));
+        Assertions.assertEquals(HashWithRsa.SHA256, HashWithRsa.of("SHA256withRSA"));
+        Assertions.assertEquals(HashWithRsa.SHA256, HashWithRsa.of("sha256withrsa"));
+        Assertions.assertEquals(HashWithRsa.SHA512, HashWithRsa.of("SHA512withRSA"));
+        Assertions.assertEquals(HashWithRsa.MD5, HashWithRsa.of("MD5withRSA"));
+        Assertions.assertEquals(HashWithRsa.SHA1, HashWithRsa.of("SHA1withRSA"));
         // 不存在
         Assertions.assertNull(HashWithRsa.of("unknown"));
         // null 入参不抛异常
         Assertions.assertNull(HashWithRsa.of(null));
+    }
+
+    private static String wrap(String singleLine) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < singleLine.length(); i += 64) {
+            sb.append(singleLine, i, Math.min(i + 64, singleLine.length())).append('\n');
+        }
+        return sb.toString();
     }
 }
