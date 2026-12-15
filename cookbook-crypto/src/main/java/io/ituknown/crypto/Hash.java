@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.Provider;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -52,7 +53,7 @@ public enum Hash {
         for (Hash hash : values()) {
             map.put(hash.algorithm.toLowerCase(Locale.ROOT), hash);
         }
-        CACHE = map;
+        CACHE = Collections.unmodifiableMap(map);
     }
 
     private final String algorithm;

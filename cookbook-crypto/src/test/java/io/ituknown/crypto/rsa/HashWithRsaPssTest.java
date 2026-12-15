@@ -113,15 +113,15 @@ public class HashWithRsaPssTest {
                 () -> HashWithRsaPss.Sha256.verify(kp.getPublic(), (Supplier<byte[]>) null, null));
     }
 
-    /** of() 同时接受算法名（如 sha256withrsa/pss）与枚举名（如 sha256）两种键（忽略大小写）；未匹配或入参为 null 时返回 null。 */
+    /** of() 按算法名（如 sha256withrsa/pss）解析（忽略大小写）；未匹配或入参为 null 时返回 null，不抛异常。 */
     @Test
     public void testOf() {
         Assertions.assertEquals(HashWithRsaPss.Sha256, HashWithRsaPss.of("SHA256withRSA/PSS"));
         Assertions.assertEquals(HashWithRsaPss.Sha256, HashWithRsaPss.of("sha256withrsa/pss"));
-        Assertions.assertEquals(HashWithRsaPss.Sha256, HashWithRsaPss.of("sha256"));
-        Assertions.assertEquals(HashWithRsaPss.Sha384, HashWithRsaPss.of("sha384"));
+        Assertions.assertEquals(HashWithRsaPss.Sha384, HashWithRsaPss.of("sha384withrsa/pss"));
         Assertions.assertEquals(HashWithRsaPss.Sha512, HashWithRsaPss.of("SHA512withRSA/PSS"));
-        // 不存在（常量重命名后旧枚举名 sha256withrsapss 不再是有效键）
+        // 不存在：枚举名与旧枚举名均不是有效键
+        Assertions.assertNull(HashWithRsaPss.of("sha256"));
         Assertions.assertNull(HashWithRsaPss.of("sha256withrsapss"));
         Assertions.assertNull(HashWithRsaPss.of("unknown"));
         // null 入参不抛异常
