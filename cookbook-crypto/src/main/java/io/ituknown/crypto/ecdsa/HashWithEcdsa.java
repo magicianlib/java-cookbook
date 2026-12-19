@@ -2,7 +2,7 @@ package io.ituknown.crypto.ecdsa;
 
 import io.ituknown.crypto.Base64;
 import io.ituknown.crypto.Require;
-import io.ituknown.crypto.rsa.HashWithRsa;
+import io.ituknown.crypto.HashWithRsa;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 
 import java.nio.charset.StandardCharsets;

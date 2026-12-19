@@ -2,6 +2,7 @@ package io.ituknown.crypto.rsa;
 
 import io.ituknown.crypto.Base64;
 
+import io.ituknown.crypto.HashWithRsa;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 

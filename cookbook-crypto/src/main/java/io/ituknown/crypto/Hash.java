@@ -87,7 +87,7 @@ public enum Hash {
      * @param data 原始字节
      * @return 摘要字节
      * @throws IllegalArgumentException data 为 null
-     * @throws NoSuchAlgorithmException  当前 Provider 不支持该算法（正常不会发生）
+     * @throws NoSuchAlgorithmException 当前 Provider 不支持该算法（正常不会发生）
      */
     public byte[] hash(byte[] data) throws NoSuchAlgorithmException {
         Require.requireNonNull(data, "data");

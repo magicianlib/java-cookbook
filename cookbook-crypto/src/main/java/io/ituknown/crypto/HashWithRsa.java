@@ -1,6 +1,7 @@
-package io.ituknown.crypto.rsa;
+package io.ituknown.crypto;
 
-import io.ituknown.crypto.Require;
+import io.ituknown.crypto.rsa.Rsa;
+import io.ituknown.crypto.rsa.RsaKeys;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 
 import java.security.*;
@@ -18,7 +19,7 @@ import java.util.function.Supplier;
  * <b>密钥</b>请通过 {@link RsaKeys} 获取（PEM/DER 文件、PEM/裸 Base64 字符串、或生成密钥对），
  * 再传入本类的 {@link #signature} / {@link #verify} 方法。
  * <p>
- * 加密与签名都是为了安全，但侧重不同：加密（{@link RsaUtils}，公钥加密/私钥解密）用于<b>防泄露</b>；
+ * 加密与签名都是为了安全，但侧重不同：加密（{@link Rsa}，公钥加密/私钥解密）用于<b>防泄露</b>；
  * 签名（本类，私钥签名/公钥验签）用于<b>防篡改与身份认证</b>。
  *
  * <h3>加密过程（防泄露）</h3>
@@ -38,7 +39,7 @@ import java.util.function.Supplier;
  * <p>整个过程，只有使用 A 私钥签名的消息才能被验签成功。即使知道了消息内容，也无法伪造签名，防止消息被篡改。</p>
  *
  * @see RsaKeys
- * @see RsaUtils
+ * @see Rsa
  */
 public enum HashWithRsa {
     SHA256("SHA256withRSA"),
@@ -62,13 +63,15 @@ public enum HashWithRsa {
         this.algorithm = algorithm;
     }
 
+    /**
+     * BouncyCastle Provider，本枚举全部算法统一经由该实例完成签名与验签。
+     * 以实例方式持有、按调用显式传入，避免 {@link java.security.Security#addProvider} 全局副作用。
+     */
+    private static final Provider BC = new BouncyCastleProvider();
+
     private static final Map<String, HashWithRsa> CACHE;
 
     static {
-        if (Security.getProvider(BouncyCastleProvider.PROVIDER_NAME) == null) {
-            Security.addProvider(new BouncyCastleProvider());
-        }
-
         Map<String, HashWithRsa> map = new HashMap<>();
         for (HashWithRsa e : values()) {
             map.put(e.algorithm.toLowerCase(Locale.ROOT), e);
@@ -106,18 +109,18 @@ public enum HashWithRsa {
      * @throws SignatureException       签名引擎异常
      */
     public byte[] signature(PrivateKey priKey, byte[] plaintext)
-            throws NoSuchAlgorithmException, InvalidKeyException, SignatureException, NoSuchProviderException {
+            throws NoSuchAlgorithmException, InvalidKeyException, SignatureException {
         Require.requireNonNull(priKey, "priKey");
         Require.requireNonNull(plaintext, "plaintext");
 
-        Signature spi = Signature.getInstance(algorithm, BouncyCastleProvider.PROVIDER_NAME);
+        Signature spi = Signature.getInstance(algorithm, BC);
         spi.initSign(priKey);
         spi.update(plaintext);
         return spi.sign();
     }
 
     public <R> R signature(PrivateKey priKey, Supplier<byte[]> plaintext, Function<byte[], R> encoder)
-            throws NoSuchAlgorithmException, InvalidKeyException, SignatureException, NoSuchProviderException {
+            throws NoSuchAlgorithmException, InvalidKeyException, SignatureException {
         Require.requireNonNull(plaintext, "plaintext");
         Require.requireNonNull(encoder, "encoder");
 
@@ -139,19 +142,19 @@ public enum HashWithRsa {
      * @throws SignatureException       验签引擎异常
      */
     public boolean verify(PublicKey pubKey, byte[] plaintext, byte[] signature)
-            throws NoSuchAlgorithmException, InvalidKeyException, SignatureException, NoSuchProviderException {
+            throws NoSuchAlgorithmException, InvalidKeyException, SignatureException {
         Require.requireNonNull(pubKey, "pubKey");
         Require.requireNonNull(plaintext, "plaintext");
         Require.requireNonNull(signature, "signature");
 
-        Signature spi = Signature.getInstance(algorithm, BouncyCastleProvider.PROVIDER_NAME);
+        Signature spi = Signature.getInstance(algorithm, BC);
         spi.initVerify(pubKey);
         spi.update(plaintext);
         return spi.verify(signature);
     }
 
     public boolean verify(PublicKey pubKey, Supplier<byte[]> plaintext, Supplier<byte[]> signature)
-            throws NoSuchAlgorithmException, InvalidKeyException, SignatureException, NoSuchProviderException {
+            throws NoSuchAlgorithmException, InvalidKeyException, SignatureException {
         Require.requireNonNull(plaintext, "plaintext");
         Require.requireNonNull(signature, "signature");
 

@@ -17,7 +17,7 @@ import java.security.spec.X509EncodedKeySpec;
 
 /**
  * RSA 密钥加载、解析与生成工具类。本类产出 {@link PublicKey} / {@link PrivateKey}，
- * 拿到密钥后的加解密请使用 {@link RsaUtils}。
+ * 拿到密钥后的加解密请使用 {@link Rsa}。
  * <p>
  * <b>密钥来源</b>：
  * <ul>

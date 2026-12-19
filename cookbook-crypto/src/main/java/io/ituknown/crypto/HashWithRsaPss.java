@@ -1,6 +1,6 @@
-package io.ituknown.crypto.rsa;
+package io.ituknown.crypto;
 
-import io.ituknown.crypto.Require;
+import io.ituknown.crypto.rsa.RsaKeys;
 import lombok.Getter;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 
@@ -94,13 +94,15 @@ public enum HashWithRsaPss {
         return new PSSParameterSpec(mdName, mgfName, mgfSpec, saltLength, trailerField);
     }
 
+    /**
+     * BouncyCastle Provider，本枚举全部算法统一经由该实例完成签名与验签。
+     * 以实例方式持有、按调用显式传入，避免 {@link java.security.Security#addProvider} 全局副作用。
+     */
+    private static final Provider BC = new BouncyCastleProvider();
+
     private static final Map<String, HashWithRsaPss> CACHE;
 
     static {
-        if (Security.getProvider(BouncyCastleProvider.PROVIDER_NAME) == null) {
-            Security.addProvider(new BouncyCastleProvider());
-        }
-
         Map<String, HashWithRsaPss> map = new HashMap<>();
         for (HashWithRsaPss e : values()) {
             map.put(e.algorithm.toLowerCase(Locale.ROOT), e);
@@ -127,25 +129,25 @@ public enum HashWithRsaPss {
      * @throws SignatureException       签名引擎异常
      */
     public byte[] signature(PrivateKey priKey, byte[] plaintext)
-            throws NoSuchAlgorithmException, InvalidKeyException, SignatureException, NoSuchProviderException, InvalidAlgorithmParameterException {
+            throws NoSuchAlgorithmException, InvalidKeyException, SignatureException, InvalidAlgorithmParameterException {
         Require.requireNonNull(priKey, "priKey");
         Require.requireNonNull(plaintext, "plaintext");
 
-        Signature spi = Signature.getInstance(algorithm, BouncyCastleProvider.PROVIDER_NAME);
+        Signature spi = Signature.getInstance(algorithm, BC);
         spi.setParameter(toPssParameterSpec());
         spi.initSign(priKey);
         spi.update(plaintext);
         return spi.sign();
     }
 
-    public byte[] signature(PrivateKey priKey, String plaintext) throws InvalidAlgorithmParameterException, NoSuchAlgorithmException, SignatureException, InvalidKeyException, NoSuchProviderException {
+    public byte[] signature(PrivateKey priKey, String plaintext) throws InvalidAlgorithmParameterException, NoSuchAlgorithmException, SignatureException, InvalidKeyException {
         Require.requireNonNull(plaintext, "plaintext");
 
         return signature(priKey, plaintext.getBytes(StandardCharsets.UTF_8));
     }
 
     public <R> R signature(PrivateKey priKey, Supplier<byte[]> plaintext, Function<byte[], R> encoder)
-            throws NoSuchAlgorithmException, InvalidKeyException, SignatureException, NoSuchProviderException, InvalidAlgorithmParameterException {
+            throws NoSuchAlgorithmException, InvalidKeyException, SignatureException, InvalidAlgorithmParameterException {
         Require.requireNonNull(plaintext, "plaintext");
         Require.requireNonNull(encoder, "encoder");
 
@@ -167,19 +169,19 @@ public enum HashWithRsaPss {
      * @throws SignatureException       验签引擎异常
      */
     public boolean verify(PublicKey pubKey, byte[] plaintext, byte[] signature)
-            throws NoSuchAlgorithmException, InvalidKeyException, SignatureException, NoSuchProviderException, InvalidAlgorithmParameterException {
+            throws NoSuchAlgorithmException, InvalidKeyException, SignatureException, InvalidAlgorithmParameterException {
         Require.requireNonNull(pubKey, "pubKey");
         Require.requireNonNull(plaintext, "plaintext");
         Require.requireNonNull(signature, "signature");
 
-        Signature spi = Signature.getInstance(algorithm, BouncyCastleProvider.PROVIDER_NAME);
+        Signature spi = Signature.getInstance(algorithm, BC);
         spi.setParameter(toPssParameterSpec());
         spi.initVerify(pubKey);
         spi.update(plaintext);
         return spi.verify(signature);
     }
 
-    public boolean verify(PublicKey pubKey, Supplier<byte[]> plaintext, Supplier<byte[]> signature) throws InvalidAlgorithmParameterException, NoSuchAlgorithmException, SignatureException, InvalidKeyException, NoSuchProviderException {
+    public boolean verify(PublicKey pubKey, Supplier<byte[]> plaintext, Supplier<byte[]> signature) throws InvalidAlgorithmParameterException, NoSuchAlgorithmException, SignatureException, InvalidKeyException {
         Require.requireNonNull(plaintext, "plaintext");
         Require.requireNonNull(signature, "signature");
 
