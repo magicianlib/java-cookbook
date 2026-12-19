@@ -15,20 +15,13 @@ import org.bouncycastle.crypto.params.ECPrivateKeyParameters;
 import org.bouncycastle.crypto.params.ECPublicKeyParameters;
 import org.bouncycastle.crypto.util.PrivateKeyFactory;
 import org.bouncycastle.crypto.util.PublicKeyFactory;
-import org.bouncycastle.jce.provider.BouncyCastleProvider;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.GeneralSecurityException;
-import java.security.KeyFactory;
-import java.security.KeyPair;
-import java.security.KeyPairGenerator;
-import java.security.PrivateKey;
-import java.security.Provider;
-import java.security.PublicKey;
+import java.security.*;
 import java.security.spec.ECGenParameterSpec;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
@@ -56,21 +49,8 @@ import java.security.spec.X509EncodedKeySpec;
  */
 public final class SM2Keys {
 
-    /**
-     * BouncyCastle Provider，统一用于国密密钥的生成与解析（JDK 自带 provider 不支持国密曲线）。
-     * 以实例方式持有、按调用显式传入，避免全局注册副作用。
-     */
-    private static final Provider BC = new BouncyCastleProvider();
-
-    /**
-     * 国密命名曲线名（用于密钥生成的曲线参数）。
-     */
-    private static final String SM2_CURVE = "sm2p256v1";
-
-    /**
-     * 椭圆曲线密钥算法名。
-     */
-    private static final String EC = "EC";
+    /** 椭圆曲线密钥算法名 */
+    static final String EC = "EC";
 
     private SM2Keys() {
     }
@@ -84,8 +64,8 @@ public final class SM2Keys {
     public static KeyPair generateKeyPair() {
         KeyPairGenerator generator;
         try {
-            generator = KeyPairGenerator.getInstance(EC, BC);
-            generator.initialize(new ECGenParameterSpec(SM2_CURVE));
+            generator = KeyPairGenerator.getInstance(EC, SM2.BC);
+            generator.initialize(new ECGenParameterSpec(SM2.SM2_CURVE));
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException("SM2 key pair generation is not supported", e);
         }
@@ -270,7 +250,7 @@ public final class SM2Keys {
         requireSm2Curve(spki.getAlgorithm(), "public key");
 
         try {
-            return KeyFactory.getInstance(EC, BC).generatePublic(new X509EncodedKeySpec(derKey));
+            return KeyFactory.getInstance(EC, SM2.BC).generatePublic(new X509EncodedKeySpec(derKey));
         } catch (GeneralSecurityException e) {
             throw new IllegalArgumentException("not a valid EC public key", e);
         }
@@ -288,7 +268,7 @@ public final class SM2Keys {
         requireSm2Curve(pki.getPrivateKeyAlgorithm(), "private key");
 
         try {
-            return KeyFactory.getInstance(EC, BC).generatePrivate(new PKCS8EncodedKeySpec(derKey));
+            return KeyFactory.getInstance(EC, SM2.BC).generatePrivate(new PKCS8EncodedKeySpec(derKey));
         } catch (GeneralSecurityException e) {
             throw new IllegalArgumentException("not a valid EC private key", e);
         }

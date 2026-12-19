@@ -9,8 +9,6 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
-import java.util.function.Function;
-import java.util.function.Supplier;
 
 /**
  * 常见的 HashWithRsa 组合算法，用于数据签名与验签。
@@ -119,13 +117,13 @@ public enum HashWithRsa {
         return spi.sign();
     }
 
-    public <R> R signature(PrivateKey priKey, Supplier<byte[]> plaintext, Function<byte[], R> encoder)
+    public <R> R signature(PrivateKey priKey, ByteArraySupplier plaintext, Converter<R> convertor)
             throws NoSuchAlgorithmException, InvalidKeyException, SignatureException {
         Require.requireNonNull(plaintext, "plaintext");
-        Require.requireNonNull(encoder, "encoder");
+        Require.requireNonNull(convertor, "convertor");
 
         byte[] signature = signature(priKey, plaintext.get());
-        return encoder.apply(signature);
+        return convertor.apply(signature);
     }
 
 
@@ -153,7 +151,7 @@ public enum HashWithRsa {
         return spi.verify(signature);
     }
 
-    public boolean verify(PublicKey pubKey, Supplier<byte[]> plaintext, Supplier<byte[]> signature)
+    public boolean verify(PublicKey pubKey, ByteArraySupplier plaintext, ByteArraySupplier signature)
             throws NoSuchAlgorithmException, InvalidKeyException, SignatureException {
         Require.requireNonNull(plaintext, "plaintext");
         Require.requireNonNull(signature, "signature");

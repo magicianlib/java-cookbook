@@ -1,7 +1,7 @@
 package io.ituknown.crypto.rsa;
 
 import io.ituknown.crypto.Base64;
-
+import io.ituknown.crypto.ByteArraySupplier;
 import io.ituknown.crypto.HashWithRsa;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -9,8 +9,6 @@ import org.junit.jupiter.api.Test;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
-import java.util.function.Function;
-import java.util.function.Supplier;
 
 public class HashWithRsaTest {
 
@@ -44,7 +42,7 @@ public class HashWithRsaTest {
     @Test
     public void testIdentityEncoderReturnsRawBytes() throws Exception {
         KeyPair kp = newKeyPair();
-        byte[] sig = HashWithRsa.SHA256.signature(kp.getPrivate(), () -> bytes("hello,world"), Function.identity());
+        byte[] sig = HashWithRsa.SHA256.signature(kp.getPrivate(), () -> bytes("hello,world"), bytes -> bytes);
         Assertions.assertTrue(HashWithRsa.SHA256.verify(kp.getPublic(), bytes("hello,world"), sig));
     }
 
@@ -78,7 +76,7 @@ public class HashWithRsaTest {
         Assertions.assertThrows(IllegalArgumentException.class,
                 () -> HashWithRsa.SHA256.signature(kp.getPrivate(), () -> bytes("hello,world"), null));
         Assertions.assertThrows(IllegalArgumentException.class,
-                () -> HashWithRsa.SHA256.verify(kp.getPublic(), (Supplier<byte[]>) null, null));
+                () -> HashWithRsa.SHA256.verify(kp.getPublic(), (ByteArraySupplier) null, null));
     }
 
     /** Base64 签名允许含换行（解码前会去除空白，与 RsaKeys 解析 PEM 的行为一致）。 */

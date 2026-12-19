@@ -1,5 +1,7 @@
 package io.ituknown.crypto.rsa;
 
+import io.ituknown.crypto.ByteArraySupplier;
+import io.ituknown.crypto.Converter;
 import io.ituknown.crypto.Require;
 import lombok.Getter;
 import org.slf4j.Logger;
@@ -13,8 +15,6 @@ import javax.crypto.spec.OAEPParameterSpec;
 import javax.crypto.spec.PSource;
 import java.security.*;
 import java.security.spec.MGF1ParameterSpec;
-import java.util.function.Function;
-import java.util.function.Supplier;
 
 /**
  * RSA-OAEP 填充算法枚举，将 JCA transformation 字符串与显式的 {@link OAEPParameterSpec} 绑定，
@@ -120,13 +120,13 @@ public enum Rsa {
         }
     }
 
-    public <R> R encrypt(PublicKey pubKey, Supplier<byte[]> plaintext, Function<byte[], R> encoder)
+    public <R> R encrypt(PublicKey pubKey, ByteArraySupplier plaintext, Converter<R> convertor)
             throws GeneralSecurityException {
         Require.requireNonNull(plaintext, "plaintext");
-        Require.requireNonNull(encoder, "encoder");
+        Require.requireNonNull(convertor, "convertor");
 
         byte[] encrypted = encrypt(pubKey, plaintext.get());
-        return encoder.apply(encrypted);
+        return convertor.apply(encrypted);
     }
 
     /**
@@ -161,12 +161,12 @@ public enum Rsa {
         }
     }
 
-    public <R> R decrypt(PrivateKey priKey, Supplier<byte[]> ciphertext, Function<byte[], R> decoder)
+    public <R> R decrypt(PrivateKey priKey, ByteArraySupplier ciphertext, Converter<R> convertor)
             throws GeneralSecurityException {
         Require.requireNonNull(ciphertext, "ciphertext");
-        Require.requireNonNull(decoder, "decoder");
+        Require.requireNonNull(convertor, "convertor");
 
         byte[] decrypted = decrypt(priKey, ciphertext.get());
-        return decoder.apply(decrypted);
+        return convertor.apply(decrypted);
     }
 }

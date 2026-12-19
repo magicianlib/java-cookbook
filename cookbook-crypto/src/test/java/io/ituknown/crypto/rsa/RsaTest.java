@@ -11,7 +11,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.NoSuchProviderException;
-import java.util.function.Function;
 
 public class RsaTest {
 
@@ -107,7 +106,7 @@ public class RsaTest {
         // 编码器形态：明文延迟来源、编码函数、密文延迟来源、解码函数为 null 均被拒绝
         Assertions.assertThrows(IllegalArgumentException.class, () -> Rsa.SHA256.encrypt(kp.getPublic(), null, Base64::toString));
         Assertions.assertThrows(IllegalArgumentException.class, () -> Rsa.SHA256.encrypt(kp.getPublic(), () -> bytes("hello,rsa"), null));
-        Assertions.assertThrows(IllegalArgumentException.class, () -> Rsa.SHA256.decrypt(kp.getPrivate(), null, Function.identity()));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> Rsa.SHA256.decrypt(kp.getPrivate(), null, o -> o));
         Assertions.assertThrows(IllegalArgumentException.class, () -> Rsa.SHA256.decrypt(kp.getPrivate(), () -> bytes("hello,rsa"), null));
     }
 
@@ -129,7 +128,7 @@ public class RsaTest {
     public void testBase64RoundTripWithEncoderAndSuppliers() throws Exception {
         KeyPair kp = newKeyPair(2048);
         String ciphertext = Rsa.SHA256.encrypt(kp.getPublic(), () -> bytes("hello,rsa"), Base64::toString);
-        byte[] plain = Rsa.SHA256.decrypt(kp.getPrivate(), () -> Base64.toByte(ciphertext), Function.identity());
+        byte[] plain = Rsa.SHA256.decrypt(kp.getPrivate(), () -> Base64.toByte(ciphertext), b -> b);
         Assertions.assertArrayEquals(bytes("hello,rsa"), plain);
     }
 }

@@ -1,7 +1,7 @@
 package io.ituknown.crypto.rsa;
 
 import io.ituknown.crypto.Base64;
-
+import io.ituknown.crypto.ByteArraySupplier;
 import io.ituknown.crypto.HashWithRsaPss;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -13,7 +13,6 @@ import java.security.Signature;
 import java.security.spec.MGF1ParameterSpec;
 import java.security.spec.PSSParameterSpec;
 import java.util.Arrays;
-import java.util.function.Supplier;
 
 public class HashWithRsaPssTest {
 
@@ -111,7 +110,7 @@ public class HashWithRsaPssTest {
         Assertions.assertThrows(IllegalArgumentException.class,
                 () -> HashWithRsaPss.Sha256.signature(kp.getPrivate(), () -> bytes("hello,world"), null));
         Assertions.assertThrows(IllegalArgumentException.class,
-                () -> HashWithRsaPss.Sha256.verify(kp.getPublic(), (Supplier<byte[]>) null, null));
+                () -> HashWithRsaPss.Sha256.verify(kp.getPublic(), (ByteArraySupplier) null, null));
     }
 
     /** of() 按算法名（如 sha256withrsa/pss）解析（忽略大小写）；未匹配或入参为 null 时返回 null，不抛异常。 */

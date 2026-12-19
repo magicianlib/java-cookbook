@@ -13,8 +13,6 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
-import java.util.function.Function;
-import java.util.function.Supplier;
 
 /**
  * 常见的 HashWithRsaPss 组合算法，用于数据签名与验签。
@@ -146,14 +144,14 @@ public enum HashWithRsaPss {
         return signature(priKey, plaintext.getBytes(StandardCharsets.UTF_8));
     }
 
-    public <R> R signature(PrivateKey priKey, Supplier<byte[]> plaintext, Function<byte[], R> encoder)
+    public <R> R signature(PrivateKey priKey, ByteArraySupplier plaintext, Converter<R> convertor)
             throws NoSuchAlgorithmException, InvalidKeyException, SignatureException, InvalidAlgorithmParameterException {
         Require.requireNonNull(plaintext, "plaintext");
-        Require.requireNonNull(encoder, "encoder");
+        Require.requireNonNull(convertor, "convertor");
 
         byte[] data = plaintext.get();
         byte[] signature = signature(priKey, data);
-        return encoder.apply(signature);
+        return convertor.apply(signature);
     }
 
     /**
@@ -181,7 +179,7 @@ public enum HashWithRsaPss {
         return spi.verify(signature);
     }
 
-    public boolean verify(PublicKey pubKey, Supplier<byte[]> plaintext, Supplier<byte[]> signature) throws InvalidAlgorithmParameterException, NoSuchAlgorithmException, SignatureException, InvalidKeyException {
+    public boolean verify(PublicKey pubKey, ByteArraySupplier plaintext, ByteArraySupplier signature) throws InvalidAlgorithmParameterException, NoSuchAlgorithmException, SignatureException, InvalidKeyException {
         Require.requireNonNull(plaintext, "plaintext");
         Require.requireNonNull(signature, "signature");
 
