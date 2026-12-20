@@ -131,7 +131,7 @@ public class SM2KeysTest {
         KeyPair kp = gen.generateKeyPair();
 
         Assertions.assertThrows(IllegalArgumentException.class,
-                () -> SM2.encrypt(kp.getPublic(), SM2Engine.Mode.C1C3C2, bytes("hello,world")));
+                () -> Sm2Util.encrypt(kp.getPublic(), SM2Engine.Mode.C1C3C2, bytes("hello,world")));
     }
 
     /** 两种密文顺序各自可用，且互不兼容：用错顺序解密必须失败。 */
@@ -140,11 +140,11 @@ public class SM2KeysTest {
         KeyPair kp = SM2Keys.generateKeyPair();
         byte[] data = bytes("hello,world");
 
-        byte[] cipher = SM2.encrypt(kp.getPublic(), SM2Engine.Mode.C1C2C3, data);
-        Assertions.assertArrayEquals(data, SM2.decrypt(kp.getPrivate(), SM2Engine.Mode.C1C2C3, cipher));
+        byte[] cipher = Sm2Util.encrypt(kp.getPublic(), SM2Engine.Mode.C1C2C3, data);
+        Assertions.assertArrayEquals(data, Sm2Util.decrypt(kp.getPrivate(), SM2Engine.Mode.C1C2C3, cipher));
 
         Assertions.assertThrows(InvalidCipherTextException.class,
-                () -> SM2.decrypt(kp.getPrivate(), SM2Engine.Mode.C1C3C2, cipher));
+                () -> Sm2Util.decrypt(kp.getPrivate(), SM2Engine.Mode.C1C3C2, cipher));
     }
 
     /** 公私钥编码不能互换解析：结构不匹配即拒绝。 */
@@ -247,8 +247,8 @@ public class SM2KeysTest {
 
     private static void roundTrip(PublicKey pub, PrivateKey pri) throws Exception {
         byte[] data = bytes("hello,world");
-        byte[] cipher = SM2.encrypt(pub, SM2Engine.Mode.C1C3C2, data);
-        Assertions.assertArrayEquals(data, SM2.decrypt(pri, SM2Engine.Mode.C1C3C2, cipher));
+        byte[] cipher = Sm2Util.encrypt(pub, SM2Engine.Mode.C1C3C2, data);
+        Assertions.assertArrayEquals(data, Sm2Util.decrypt(pri, SM2Engine.Mode.C1C3C2, cipher));
     }
 
     private static InputStream trackingStream(byte[] data, boolean[] closed) {

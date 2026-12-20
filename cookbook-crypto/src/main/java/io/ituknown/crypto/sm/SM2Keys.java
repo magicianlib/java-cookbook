@@ -27,7 +27,7 @@ import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 
 /**
- * SM2 密钥生成、解析与加载工具类。产出标准 JCA 密钥，可直接供 {@link SM2} 加解密或任何 JCA 生态使用。
+ * SM2 密钥生成、解析与加载工具类。产出标准 JCA 密钥，可直接供 {@link Sm2Util} 加解密或任何 JCA 生态使用。
  * <p>
  * <b>密钥编码</b>：公钥为 X.509 SubjectPublicKeyInfo DER，私钥为 PKCS#8 DER，曲线以国密 SM2 命名曲线标识，
  * 与 {@link io.ituknown.crypto.rsa.RsaKeys} / {@link io.ituknown.crypto.ecdsa.EcdsaKeys} 家族及 openssl 等标准工具的约定一致。
@@ -45,7 +45,7 @@ import java.security.spec.X509EncodedKeySpec;
  * <b>实现说明</b>：JDK 自带 provider 不支持国密曲线，故通过 BouncyCastle provider 完成生成与解析，
  * 以实例方式持有、按调用显式传入，避免全局注册副作用。
  *
- * @see SM2
+ * @see Sm2Util
  */
 public final class SM2Keys {
 
@@ -64,8 +64,8 @@ public final class SM2Keys {
     public static KeyPair generateKeyPair() {
         KeyPairGenerator generator;
         try {
-            generator = KeyPairGenerator.getInstance(EC, SM2.BC);
-            generator.initialize(new ECGenParameterSpec(SM2.SM2_CURVE));
+            generator = KeyPairGenerator.getInstance(EC, Sm2Util.BC);
+            generator.initialize(new ECGenParameterSpec(Sm2Util.SM2_CURVE));
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException("SM2 key pair generation is not supported", e);
         }
@@ -250,7 +250,7 @@ public final class SM2Keys {
         requireSm2Curve(spki.getAlgorithm(), "public key");
 
         try {
-            return KeyFactory.getInstance(EC, SM2.BC).generatePublic(new X509EncodedKeySpec(derKey));
+            return KeyFactory.getInstance(EC, Sm2Util.BC).generatePublic(new X509EncodedKeySpec(derKey));
         } catch (GeneralSecurityException e) {
             throw new IllegalArgumentException("not a valid EC public key", e);
         }
@@ -268,7 +268,7 @@ public final class SM2Keys {
         requireSm2Curve(pki.getPrivateKeyAlgorithm(), "private key");
 
         try {
-            return KeyFactory.getInstance(EC, SM2.BC).generatePrivate(new PKCS8EncodedKeySpec(derKey));
+            return KeyFactory.getInstance(EC, Sm2Util.BC).generatePrivate(new PKCS8EncodedKeySpec(derKey));
         } catch (GeneralSecurityException e) {
             throw new IllegalArgumentException("not a valid EC private key", e);
         }

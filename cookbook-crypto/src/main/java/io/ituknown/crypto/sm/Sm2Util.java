@@ -31,12 +31,15 @@ import java.util.Arrays;
  * <p>
  * <b>实现说明</b>：JCA 层未注册国标密文顺序（仅有旧序），故引擎内部走轻量实现以完整支持两种顺序；
  * 公开签名保持标准 JCA 密钥类型，密钥在内部转换为引擎参数，转换时会校验曲线为国密 SM2。
+ * <p>
+ * SM2 签名与验签的核心在于带用户身份杂凑（Z 值）的预处理 + sm2p256v1 曲线上的 ECDSA 变体运算。工程上通常不手写底层椭圆曲线算子，而是通过
+ * 成熟密码库（如 Bouncy Castle、GmSSL、OpenSSL 3.x）调用 SM3withSM2</p>
  *
  * @see SM2Keys
  */
-public final class SM2 {
+public final class Sm2Util {
 
-    private SM2() {
+    private Sm2Util() {
     }
 
     /** SM2国密算法命名曲线名（用于密钥生成的曲线参数） */
@@ -221,7 +224,7 @@ public final class SM2 {
      *
      * @param der ASN.1 DER 编码的签名（SEQUENCE 内含两个 INTEGER 分量）
      * @return 64 字节定长签名数组（前后两个分量各 32 字节）
-     * @throws IllegalArgumentException 当入参为 null、DER 结构非法或分量数量不等于 2 时抛出
+     * @throws IllegalArgumentException 当入参为 null、DER 结构非法、分量数量不等于 2 或分量超出 256 位曲线范围时抛出
      */
     public static byte[] derSignatureToRs(byte[] der) {
         Require.requireNonNull(der, "der");
@@ -243,19 +246,24 @@ public final class SM2 {
      * 将非负大整数规范化为严格 32 字节大端数组（适配 SM2 256 位分量）。
      *
      * <p>大整数取原始字节形式时带符号位且长度可变：数值偏小时会省略前导零，
-     * 最高位为 1 时会额外带符号位前导 0x00（长度 33）。本方法统一做补零或裁切对齐。</p>
+     * 最高位为 1 时会额外带符号位前导 0x00（长度恰为 33）。本方法统一做补零或剥符号位对齐；
+     * 超出 256 位曲线取值范围的分量属于非法签名，直接拒绝而非截断高位。</p>
      *
      * @param val 非负整数分量（签名的第一或第二分量）
      * @return 严格 32 字节大端数组
+     * @throws IllegalArgumentException 分量为负或超出 256 位曲线取值范围
      */
     private static byte[] toFixed32(BigInteger val) {
+        if (val.signum() < 0 || val.bitLength() > 256) {
+            throw new IllegalArgumentException("signature component out of 256-bit curve range");
+        }
         byte[] raw = val.toByteArray();
         byte[] out = new byte[32];
         if (raw.length == 32) {
             return raw;
-        } else if (raw.length > 32) {
-            // 去掉符号位前导 0x00
-            System.arraycopy(raw, raw.length - 32, out, 0, 32);
+        } else if (raw.length == 33) {
+            // 去掉符号位前导 0x00（最高位为 1 时补的符号位）
+            System.arraycopy(raw, 1, out, 0, 32);
             return out;
         } else {
             System.arraycopy(raw, 0, out, 32 - raw.length, raw.length);
