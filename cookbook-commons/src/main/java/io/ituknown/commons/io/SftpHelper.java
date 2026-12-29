@@ -20,13 +20,13 @@ import java.util.UUID;
  *
  * <h2>连接复用与线程安全</h2>
  * <ul>
- *   <li><b>非线程安全</b>：单个 {@code SftpHelper} 实例底层绑定一条 {@link SSHClient} 与 {@link SFTPClient}，
- *       <strong>禁止</strong>在多个线程间直接共享同一个实例并发调用操作。</li>
- *   <li><b>复用边界</b>：可在<strong>同一线程内</strong>顺序复用（例如单次批处理任务中连续上传多个文件），
+ *   <li>非线程安全：单个 {@code SftpHelper} 实例底层绑定一条 {@link SSHClient} 与 {@link SFTPClient}，
+ *       禁止在多个线程间直接共享同一个实例并发调用操作。</li>
+ *   <li>复用边界：可在同一线程内顺序复用（例如单次批处理任务中连续上传多个文件），
  *       但不要存入 {@code static} 字段或跨请求长期持有。</li>
- *   <li><b>并发与高吞吐</b>：多线程并发传输请为每个线程创建独立实例，或在业务层接入连接池
+ *   <li>并发与高吞吐：多线程并发传输请为每个线程创建独立实例，或在业务层接入连接池
  *       （如 Apache Commons Pool2 / Spring Integration SFTP）。</li>
- *   <li><b>生命周期</b>：实现 {@link AutoCloseable}，必须配合 {@code try-with-resources} 使用。
+ *   <li>生命周期：实现 {@link AutoCloseable}，必须配合 {@code try-with-resources} 使用。
  *       {@link #openInputStream(String)} / {@link #openOutputStream(String)} 返回的流必须在
  *       本实例关闭前关闭。</li>
  * </ul>
@@ -41,6 +41,11 @@ public class SftpHelper implements AutoCloseable {
 
     /**
      * 使用默认宽松主机校验（仅建议开发/测试环境）创建 SFTP 客户端并完成登录。
+     *
+     * @param host     主机名或地址
+     * @param port     端口
+     * @param username 登录用户名
+     * @param password 登录密码
      */
     public SftpHelper(String host, int port, String username, String password) throws IOException {
         // 生产环境建议替换为 known_hosts 或固定公钥指纹校验，避免中间人攻击
@@ -49,6 +54,12 @@ public class SftpHelper implements AutoCloseable {
 
     /**
      * 使用指定主机指纹校验器创建 SFTP 客户端并完成密码认证，网络超时取默认值（10 秒）。
+     *
+     * @param host     主机名或地址
+     * @param port     端口
+     * @param username 登录用户名
+     * @param password 登录密码
+     * @param verifier 主机指纹校验器
      */
     public SftpHelper(String host, int port, String username, String password, HostKeyVerifier verifier) throws IOException {
         this(host, port, username, password, verifier, DEFAULT_TIMEOUT_MILLIS);
@@ -57,31 +68,39 @@ public class SftpHelper implements AutoCloseable {
     /**
      * 使用指定主机指纹校验器与网络超时创建 SFTP 客户端并完成密码认证。
      *
-     * @param host 主机名或地址
-     * @param port 端口
-     * @param username 登录用户名
-     * @param password 登录密码
-     * @param verifier 主机指纹校验器
+     * @param host          主机名或地址
+     * @param port          端口
+     * @param username      登录用户名
+     * @param password      登录密码
+     * @param verifier      主机指纹校验器
      * @param timeoutMillis 建立连接与等待网络响应的超时（毫秒），超过即失败
      */
     public SftpHelper(String host, int port, String username, String password, HostKeyVerifier verifier,
-            int timeoutMillis) throws IOException {
+                      int timeoutMillis) throws IOException {
         this(host, port, verifier, timeoutMillis, client -> client.authPassword(username, password));
     }
 
     /**
      * 使用私钥文件完成公钥认证并创建 SFTP 客户端。
+     * <p>
+     * 私钥通常位于用户主目录的 {@code .ssh} 子目录下，常见私钥文件名有
+     * {@code id_rsa}、{@code id_dsa}、{@code id_ed25519}、{@code id_ecdsa}。
+     * 私钥在用户主目录下时，可按如下方式拼接路径：
+     * <pre>{@code
+     * String privateKeyPath = System.getProperty("user.home")
+     *         + File.separator + ".ssh" + File.separator + "id_rsa";
+     * }</pre>
      *
-     * @param host 主机名或地址
-     * @param port 端口
-     * @param username 登录用户名
-     * @param privateKeyPath 本地私钥文件路径
-     * @param keyPassphrase 私钥解密口令，私钥未加密时传 null
-     * @param verifier 主机指纹校验器
-     * @param timeoutMillis 建立连接与等待网络响应的超时（毫秒），超过即失败
+     * @param host           主机名或地址
+     * @param port           端口
+     * @param username       登录用户名
+     * @param privateKeyPath 本地私钥文件路径，支持 OpenSSH、PKCS8、PuTTY 等常见私钥格式
+     * @param keyPassphrase  私钥解密口令，私钥未加密时传 null
+     * @param verifier       主机指纹校验器
+     * @param timeoutMillis  建立连接与等待网络响应的超时（毫秒），超过即失败
      */
     public SftpHelper(String host, int port, String username, String privateKeyPath, char[] keyPassphrase,
-            HostKeyVerifier verifier, int timeoutMillis) throws IOException {
+                      HostKeyVerifier verifier, int timeoutMillis) throws IOException {
         this(host, port, verifier, timeoutMillis, keyLogin(username,
                 Objects.requireNonNull(privateKeyPath, "privateKeyPath must not be null"), keyPassphrase));
     }

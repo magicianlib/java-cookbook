@@ -34,6 +34,11 @@ import java.util.Base64;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Stream;
+import javax.crypto.Cipher;
+import javax.crypto.EncryptedPrivateKeyInfo;
+import javax.crypto.SecretKey;
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.PBEKeySpec;
 
 /**
  * SFTP 工具类集成测试：内嵌本地 SFTP 服务端，远端根目录映射到临时目录，
@@ -43,6 +48,7 @@ public class SftpHelperTest {
 
     private static final String USER = "tester";
     private static final String PASSWORD = "test-pass";
+    private static final String KEY_PASSPHRASE = "top-secret";
 
     private static SshServer server;
     private static int port;
@@ -481,6 +487,34 @@ public class SftpHelperTest {
                 wrongKeyFile.toString(), null, new PromiscuousVerifier(), 5_000));
     }
 
+    /** 口令加密私钥认证成功：正确口令解密登录并可正常收发。 */
+    @Test
+    public void testKeyAuthEncryptedKeyWithPassphrase() throws Exception {
+        KeyPair keyPair = generateRsaKeyPair();
+        acceptedLoginKey = keyPair.getPublic();
+        Path keyFile = localDir.resolve("encrypted-key.pem");
+        writeEncryptedPkcs8Key(keyFile, keyPair.getPrivate(), KEY_PASSPHRASE);
+
+        Path local = writeLocalFile("enc-up.bin", pattern(128));
+        try (SftpHelper sftp = new SftpHelper("127.0.0.1", port, USER, keyFile.toString(),
+                KEY_PASSPHRASE.toCharArray(), new PromiscuousVerifier(), 5_000)) {
+            sftp.upload(local, remote("keyauth/enc.bin"));
+        }
+        Assertions.assertArrayEquals(pattern(128), Files.readAllBytes(remoteRoot.resolve("keyauth/enc.bin")));
+    }
+
+    /** 错误口令无法解密私钥，登录失败。 */
+    @Test
+    public void testKeyAuthEncryptedKeyWrongPassphraseRejected() throws Exception {
+        KeyPair keyPair = generateRsaKeyPair();
+        acceptedLoginKey = keyPair.getPublic();
+        Path keyFile = localDir.resolve("encrypted-key-wrong.pem");
+        writeEncryptedPkcs8Key(keyFile, keyPair.getPrivate(), KEY_PASSPHRASE);
+
+        Assertions.assertThrows(IOException.class, () -> new SftpHelper("127.0.0.1", port, USER,
+                keyFile.toString(), "wrong-passphrase".toCharArray(), new PromiscuousVerifier(), 5_000));
+    }
+
     /** 私钥路径为空直接拒绝，不发起连接。 */
     @Test
     public void testKeyAuthNullPathRejected() {
@@ -532,6 +566,19 @@ public class SftpHelperTest {
     private static void writePkcs8PrivateKey(Path keyFile, PrivateKey privateKey) throws IOException {
         String base64 = Base64.getMimeEncoder(64, new byte[] {'\n'}).encodeToString(privateKey.getEncoded());
         Files.writeString(keyFile, "-----BEGIN PRIVATE KEY-----\n" + base64 + "\n-----END PRIVATE KEY-----\n");
+    }
+
+    /** 以口令加密的 PKCS8 PEM 格式落盘私钥，模拟口令保护的登录私钥文件。 */
+    private static void writeEncryptedPkcs8Key(Path keyFile, PrivateKey privateKey, String passphrase)
+            throws Exception {
+        SecretKeyFactory factory = SecretKeyFactory.getInstance("PBEWithMD5AndDES");
+        SecretKey key = factory.generateSecret(new PBEKeySpec(passphrase.toCharArray(), new byte[8], 2048));
+        Cipher cipher = Cipher.getInstance("PBEWithMD5AndDES");
+        cipher.init(Cipher.ENCRYPT_MODE, key);
+        byte[] encrypted = cipher.doFinal(privateKey.getEncoded());
+        EncryptedPrivateKeyInfo info = new EncryptedPrivateKeyInfo(cipher.getParameters(), encrypted);
+        String base64 = Base64.getMimeEncoder(64, new byte[] {'\n'}).encodeToString(info.getEncoded());
+        Files.writeString(keyFile, "-----BEGIN ENCRYPTED PRIVATE KEY-----\n" + base64 + "\n-----END ENCRYPTED PRIVATE KEY-----\n");
     }
 
     /** 远端路径统一落在测试根目录下，与服务端真实文件系统等价。 */

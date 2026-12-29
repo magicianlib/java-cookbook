@@ -4,7 +4,7 @@ public class IdCardUtils {
     /**
      * 校验身份证合法性
      * <p>
-     * <a href="https://zh.wikipedia.org/wiki/中华人民共和国公民身份号码">中华人民共和国公民身份号码</a>
+     * 号码编码规则参考维基百科"中华人民共和国公民身份号码"条目
      * <p>
      * <a href="http://www.stats.gov.cn/tjsj/tjbz/tjyqhdmhcxhfdm">http://www.stats.gov.cn/tjsj/tjbz/tjyqhdmhcxhfdm</a>
      */
