@@ -106,6 +106,17 @@ public class TempDirectoryTest {
     }
 
     @Test
+    public void testWriteStringOverwritesExistingFile() throws Exception {
+        try (TempDirectory dir = TempDirectory.create()) {
+            Path file = dir.writeString("greeting.txt", "old");
+
+            dir.writeString("greeting.txt", "new-content");
+
+            assertEquals("new-content", Files.readString(file));
+        }
+    }
+
+    @Test
     public void testWriteBytesCreatesFileWithContent() throws Exception {
         try (TempDirectory dir = TempDirectory.create()) {
             byte[] payload = {1, 2, 3};
@@ -117,6 +128,17 @@ public class TempDirectoryTest {
     }
 
     @Test
+    public void testWriteBytesOverwritesExistingFile() throws Exception {
+        try (TempDirectory dir = TempDirectory.create()) {
+            Path file = dir.writeBytes("data.bin", new byte[]{1});
+
+            dir.writeBytes("data.bin", new byte[]{9, 8, 7});
+
+            assertArrayEquals(new byte[]{9, 8, 7}, Files.readAllBytes(file));
+        }
+    }
+
+    @Test
     public void testWriteStreamCreatesFileWithContent() throws Exception {
         try (TempDirectory dir = TempDirectory.create()) {
             byte[] payload = {9, 8, 7};
@@ -124,6 +146,19 @@ public class TempDirectoryTest {
                 Path file = dir.writeStream("a/b/stream.bin", in);
 
                 assertTrue(file.startsWith(dir.getDir()));
+                assertArrayEquals(payload, Files.readAllBytes(file));
+            }
+        }
+    }
+
+    @Test
+    public void testWriteStreamOverwritesExistingFile() throws Exception {
+        try (TempDirectory dir = TempDirectory.create()) {
+            dir.writeBytes("payload.bin", new byte[]{1});
+            byte[] payload = {9, 8, 7};
+            try (InputStream in = new ByteArrayInputStream(payload)) {
+                Path file = dir.writeStream("payload.bin", in);
+
                 assertArrayEquals(payload, Files.readAllBytes(file));
             }
         }
