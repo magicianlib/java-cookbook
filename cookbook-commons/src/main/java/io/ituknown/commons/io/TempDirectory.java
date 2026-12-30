@@ -18,6 +18,15 @@ import java.util.stream.Stream;
  * 关闭时递归清理整棵目录树。适合测试夹具、业务流程中的暂存目录
  * （下载、加工、再上传）等用完即弃的场景。
  *
+ * <h2>用法示例</h2>
+ * <pre>{@code
+ * try (TempDirectory dir = TempDirectory.create("order-export-")) {
+ *     dir.writeString("order.csv", "id,amount\n1,100");
+ *     dir.copyIn(receiptFile, "files/receipt.pdf");
+ *     uploadAll(dir.getDir());   // 把整个工作区交给后续流程
+ * }   // 此处整棵工作区被递归清理
+ * }</pre>
+ *
  * <h2>生命周期</h2>
  * <ul>
  *   <li>创建即存在：工厂方法建好目录后返回实例，无需额外初始化。</li>
@@ -44,6 +53,13 @@ public class TempDirectory implements AutoCloseable {
      * 父目录读取的是当前生效的临时目录配置（可被测试框架运行期重定向），
      * 不依赖虚拟机启动期的快照值。
      *
+     * <p>示例：
+     * <pre>{@code
+     * try (TempDirectory dir = TempDirectory.create()) {
+     *     dir.writeString("a.txt", "hello");
+     * }
+     * }</pre>
+     *
      * @return 工作区实例，根目录已创建
      * @throws IOException 目录创建失败
      */
@@ -56,6 +72,9 @@ public class TempDirectory implements AutoCloseable {
      * 父目录读取的是当前生效的临时目录配置（可被测试框架运行期重定向），
      * 不依赖虚拟机启动期的快照值。
      *
+     * <p>示例：{@code TempDirectory dir = TempDirectory.create("report-");}
+     * 之后按常规方式配合 try-with-resources 使用。
+     *
      * @param prefix 目录名前缀，传空表示不带前缀
      * @return 工作区实例，根目录已创建
      * @throws IOException 目录创建失败
@@ -67,6 +86,9 @@ public class TempDirectory implements AutoCloseable {
 
     /**
      * 在工作区内创建空文件，缺失的父目录自动创建；同名文件已存在时不覆盖，直接失败。
+     *
+     * <p>示例：{@code Path file = dir.newFile("a/b/data.txt");}
+     * 创建后可自行向该文件写入内容。
      *
      * @param relativePath 工作区内相对路径
      * @return 创建后的文件路径
@@ -82,6 +104,9 @@ public class TempDirectory implements AutoCloseable {
     /**
      * 在工作区内创建子目录（含多级），已存在时不报错。
      *
+     * <p>示例：{@code Path sub = dir.newDirectory("out/stage");}
+     * 后续写入的文件可以落在该目录下。
+     *
      * @param relativePath 工作区内相对路径
      * @return 创建后的目录路径
      * @throws IOException 目录创建失败
@@ -96,6 +121,9 @@ public class TempDirectory implements AutoCloseable {
      * 计算工作区内相对路径对应的完整路径，纯计算，不创建任何文件或目录；
      * 路径边界校验同样生效。
      *
+     * <p>示例：{@code Path target = dir.resolve("out/stage/result.csv");}
+     * 适合先算好路径、稍后再由外部组件落盘的场景。
+     *
      * @param relativePath 工作区内相对路径
      * @return 对应的完整路径
      */
@@ -105,6 +133,8 @@ public class TempDirectory implements AutoCloseable {
 
     /**
      * 在工作区内写入文本内容，缺失的父目录自动创建；目标文件已存在时覆盖重写。
+     *
+     * <p>示例：{@code Path file = dir.writeString("greeting.txt", "hello");}
      *
      * @param relativePath 工作区内相对路径
      * @param content      文本内容
@@ -120,6 +150,8 @@ public class TempDirectory implements AutoCloseable {
 
     /**
      * 在工作区内写入字节内容，缺失的父目录自动创建；目标文件已存在时覆盖重写。
+     *
+     * <p>示例：{@code Path file = dir.writeBytes("cover.bin", bytes);}
      *
      * @param relativePath 工作区内相对路径
      * @param content      字节内容
@@ -137,6 +169,13 @@ public class TempDirectory implements AutoCloseable {
      * 把输入流的内容写入工作区文件，缺失的父目录自动创建；目标文件已存在时覆盖重写。
      * 流由调用方持有，本方法不负责关闭。
      *
+     * <p>示例：
+     * <pre>{@code
+     * try (InputStream in = sourceStream()) {
+     *     dir.writeStream("payload.bin", in);
+     * }
+     * }</pre>
+     *
      * @param relativePath 工作区内相对路径
      * @param content      输入流
      * @return 写入后的文件路径
@@ -152,6 +191,12 @@ public class TempDirectory implements AutoCloseable {
     /**
      * 把外部文件或整棵目录树拷入工作区指定位置，缺失的父目录自动创建；
      * 目标已存在时不覆盖，直接失败。来源为目录时，该目录整体作为目标位置的根。
+     *
+     * <p>示例：
+     * <pre>{@code
+     * dir.copyIn(singleFile, "in/e.txt");    // 单文件，落到工作区 in/e.txt
+     * dir.copyIn(sourceDir, "incoming");     // 整棵目录树，落到工作区 incoming 下
+     * }</pre>
      *
      * @param source       外部文件或目录
      * @param relativePath 工作区内相对路径
@@ -172,6 +217,7 @@ public class TempDirectory implements AutoCloseable {
     /**
      * 递归清理整个工作区，深度优先删除全部子项后删除根目录；
      * 重复关闭安全；清理失败抛出非受检的 IO 异常。
+     * 通常不直接调用，交给 try-with-resources 在块结束时自动执行。
      */
     @Override
     public void close() {
