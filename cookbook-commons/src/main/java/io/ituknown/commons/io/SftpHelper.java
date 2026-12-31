@@ -2,7 +2,9 @@ package io.ituknown.commons.io;
 
 import net.schmizz.sshj.SSHClient;
 import net.schmizz.sshj.sftp.*;
+import net.schmizz.sshj.transport.verification.FingerprintVerifier;
 import net.schmizz.sshj.transport.verification.HostKeyVerifier;
+import net.schmizz.sshj.transport.verification.OpenSSHKnownHosts;
 import net.schmizz.sshj.transport.verification.PromiscuousVerifier;
 import net.schmizz.sshj.xfer.FileSystemFile;
 
@@ -17,6 +19,55 @@ import java.util.UUID;
 
 /**
  * 基于 SSHJ 的 SFTP 客户端封装，提供上传、下载、流式读写、重命名、删除及原子上传能力。
+ *
+ * <h2>主机公钥校验</h2>
+ * 主机公钥校验器用于确认远端服务器身份、防范中间人攻击，生产环境推荐使用
+ * {@link OpenSSHKnownHosts} 或 {@link FingerprintVerifier}（服务器提供多条 Host Key 时配合
+ * {@link MultiFingerprintVerifier}）；未传入校验器的构造器使用宽松校验，仅限开发/测试环境。
+ *
+ * <h3>OpenSSHKnownHosts：known_hosts 文件校验</h3>
+ * 把服务器公钥保存为 OpenSSH known_hosts 格式文件，连接时按主机名逐条比对，
+ * 适合公钥由运维统一落盘维护的场景（也支持从 {@code Reader} 加载文件内容）。
+ * 公钥用 {@code ssh-keyscan} 采集，输出本身即 known_hosts 行格式：
+ * <pre>{@code
+ * ssh-keyscan -p 22 sftp.example.com
+ * }</pre>
+ * 若得到多条 Host Key，通常是目标服务器支持多种签名算法（如 ssh-rsa、ecdsa-sha2-nistp256、ssh-ed25519），
+ * 建议都保留（去掉以 # 开头的注释行），这样无论连接时协商到哪种算法都能匹配。标准用法：
+ * <pre>{@code
+ * HostKeyVerifier verifier = new OpenSSHKnownHosts(new File("known_hosts"));
+ * try (SftpHelper sftp = new SftpHelper("sftp.example.com", 22, "user", "password", verifier)) {
+ *     sftp.upload(Path.of("local.txt"), "/data/inbox/local.txt");
+ * }
+ * }</pre>
+ *
+ * <h3>FingerprintVerifier / MultiFingerprintVerifier：固定指纹校验</h3>
+ * 不落 known_hosts 文件，直接在代码或配置中固定指纹，适合指纹随应用配置一起发布的场景。
+ * 指纹同样来自 {@code ssh-keyscan} 采集的 Host Key，经 {@code ssh-keygen} 换算，输出第二列即指纹：
+ * <pre>{@code
+ * // 默认指纹算法
+ * ssh-keyscan -p 22 sftp.example.com | ssh-keygen -lf -
+ * // 低版本 OpenSSH 可能默认采用 MD5，不推荐直接在产线使用。
+ * // 建议显示指定 SHA-256：
+ * ssh-keyscan -p 22 sftp.example.com | ssh-keygen -lf - -E sha256
+ * }</pre>
+ *
+ * 服务器支持多种签名算法时会得到多条 Host Key、对应多个指纹，建议都保留，
+ * 并使用 {@link MultiFingerprintVerifier} 一次传入，任一指纹匹配即通过。标准用法：
+ * <pre>{@code
+ * HostKeyVerifier verifier = new MultiFingerprintVerifier(List.of(
+ *         "SHA256:l/SjyCoKP8jAx3d8k8MWH+UZG0gcuIR7TQRE/A3faQo",   // ssh-ed25519
+ *         "SHA256:1vGBYiVIT+oP7XWCT3Sci0WywKwlxXrHBN4jdfxLi4I")); // ecdsa-sha2-nistp256
+ * try (SftpHelper sftp = new SftpHelper("sftp.example.com", 22, "user", "password", verifier)) {
+ *     sftp.download("/data/export/data.csv", Path.of("data.csv"));
+ * }
+ * }</pre>
+ * 只有一条指纹时直接使用 {@link FingerprintVerifier}：
+ * <pre>{@code
+ * HostKeyVerifier verifier = FingerprintVerifier.getInstance("SHA256:l/SjyCoKP8jAx3d8k8MWH+UZG0gcuIR7TQRE/A3faQo");
+ * }</pre>
+ * 指纹格式支持 SHA256:、SHA1: 前缀的 Base64 与十六进制冒号分隔的 MD5；
+ * {@code ssh-keygen -lf} 默认输出 SHA256，可用 {@code -E sha1} 或 {@code -E md5} 切换格式。
  *
  * <h2>连接复用与线程安全</h2>
  * <ul>
@@ -41,6 +92,9 @@ public class SftpHelper implements AutoCloseable {
 
     /**
      * 使用默认宽松主机校验（仅建议开发/测试环境）创建 SFTP 客户端并完成登录。
+     * <p>
+     * 宽松校验不验证服务器身份，存在中间人攻击风险；生产环境请改用
+     * {@link OpenSSHKnownHosts} 或 {@link FingerprintVerifier}，用法见类说明的主机公钥校验章节。
      *
      * @param host     主机名或地址
      * @param port     端口
@@ -53,26 +107,26 @@ public class SftpHelper implements AutoCloseable {
     }
 
     /**
-     * 使用指定主机指纹校验器创建 SFTP 客户端并完成密码认证，网络超时取默认值（10 秒）。
+     * 使用指定主机公钥校验器创建 SFTP 客户端并完成密码认证，网络超时取默认值（10 秒）。
      *
      * @param host     主机名或地址
      * @param port     端口
      * @param username 登录用户名
      * @param password 登录密码
-     * @param verifier 主机指纹校验器
+     * @param verifier 主机公钥校验器
      */
     public SftpHelper(String host, int port, String username, String password, HostKeyVerifier verifier) throws IOException {
         this(host, port, username, password, verifier, DEFAULT_TIMEOUT_MILLIS);
     }
 
     /**
-     * 使用指定主机指纹校验器与网络超时创建 SFTP 客户端并完成密码认证。
+     * 使用指定主机公钥校验器与网络超时创建 SFTP 客户端并完成密码认证。
      *
      * @param host          主机名或地址
      * @param port          端口
      * @param username      登录用户名
      * @param password      登录密码
-     * @param verifier      主机指纹校验器
+     * @param verifier      主机公钥校验器
      * @param timeoutMillis 建立连接与等待网络响应的超时（毫秒），超过即失败
      */
     public SftpHelper(String host, int port, String username, String password, HostKeyVerifier verifier,
@@ -96,7 +150,7 @@ public class SftpHelper implements AutoCloseable {
      * @param username       登录用户名
      * @param privateKeyPath 本地私钥文件路径，支持 OpenSSH、PKCS8、PuTTY 等常见私钥格式
      * @param keyPassphrase  私钥解密口令，私钥未加密时传 null
-     * @param verifier       主机指纹校验器
+     * @param verifier       主机公钥校验器
      * @param timeoutMillis  建立连接与等待网络响应的超时（毫秒），超过即失败
      */
     public SftpHelper(String host, int port, String username, String privateKeyPath, char[] keyPassphrase,
@@ -110,7 +164,7 @@ public class SftpHelper implements AutoCloseable {
         return client -> client.authPublickey(username, client.loadKeys(privateKeyPath, keyPassphrase));
     }
 
-    /** 连接与认证的公共骨架：超时、指纹校验、会话初始化一致，仅登录方式由入参决定。 */
+    /** 连接与认证的公共骨架：超时、主机公钥校验、会话初始化一致，仅登录方式由入参决定。 */
     private SftpHelper(String host, int port, HostKeyVerifier verifier, int timeoutMillis, LoginAction login)
             throws IOException {
         Objects.requireNonNull(verifier, "verifier must not be null");
