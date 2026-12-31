@@ -115,11 +115,7 @@ public class SftpHelper implements AutoCloseable {
      * @param password 登录密码
      * @param verifier 主机公钥校验器
      */
-    public SftpHelper(
-            String host, int port,
-            String username, String password,
-            HostKeyVerifier verifier
-    ) throws IOException {
+    public SftpHelper(String host, int port, String username, String password, HostKeyVerifier verifier) throws IOException {
         this(host, port, username, password, verifier, DEFAULT_TIMEOUT_MILLIS);
     }
 
@@ -133,11 +129,8 @@ public class SftpHelper implements AutoCloseable {
      * @param verifier      主机公钥校验器
      * @param timeoutMillis 建立连接与等待网络响应的超时（毫秒），超过即失败
      */
-    public SftpHelper(
-            String host, int port,
-            String username, String password,
-            HostKeyVerifier verifier, int timeoutMillis
-    ) throws IOException {
+    public SftpHelper(String host, int port, String username, String password,
+                      HostKeyVerifier verifier, int timeoutMillis) throws IOException {
         this(host, port, verifier, timeoutMillis, client -> client.authPassword(username, password));
     }
 
@@ -160,11 +153,8 @@ public class SftpHelper implements AutoCloseable {
      * @param verifier       主机公钥校验器
      * @param timeoutMillis  建立连接与等待网络响应的超时（毫秒），超过即失败
      */
-    public SftpHelper(
-            String host, int port,
-            String username, String privateKeyPath,
-            char[] keyPassphrase, HostKeyVerifier verifier, int timeoutMillis
-    ) throws IOException {
+    public SftpHelper(String host, int port, String username, String privateKeyPath,
+                      char[] keyPassphrase, HostKeyVerifier verifier, int timeoutMillis) throws IOException {
         this(host, port, verifier, timeoutMillis, keyLogin(username,
                 Objects.requireNonNull(privateKeyPath, "privateKeyPath must not be null"), keyPassphrase));
     }
@@ -175,11 +165,8 @@ public class SftpHelper implements AutoCloseable {
     }
 
     /** 连接与认证的公共骨架：超时、主机公钥校验、会话初始化一致，仅登录方式由入参决定。 */
-    private SftpHelper(
-            String host, int port,
-            HostKeyVerifier verifier,
-            int timeoutMillis, LoginAction login
-    ) throws IOException {
+    private SftpHelper(String host, int port, HostKeyVerifier verifier,
+                       int timeoutMillis, LoginAction login) throws IOException {
         Objects.requireNonNull(verifier, "verifier must not be null");
         if (timeoutMillis <= 0) {
             throw new IllegalArgumentException("timeoutMillis must be positive: " + timeoutMillis);
