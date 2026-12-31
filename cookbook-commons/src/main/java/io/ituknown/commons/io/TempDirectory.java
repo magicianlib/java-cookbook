@@ -18,14 +18,44 @@ import java.util.stream.Stream;
  * 关闭时递归清理整棵目录树。适合测试夹具、业务流程中的暂存目录
  * （下载、加工、再上传）等用完即弃的场景。
  *
- * <h2>用法示例</h2>
+ * <h2>推荐用法</h2>
+ *
+ * <p>需要区分失败来源（创建、写入、清理）时，先单独创建并各自捕获，
+ * 再以已创建的资源进入资源块：
  * <pre>{@code
- * try (TempDirectory dir = TempDirectory.create("order-export-")) {
- *     dir.writeString("order.csv", "id,amount\n1,100");
- *     dir.copyIn(receiptFile, "files/receipt.pdf");
- *     uploadAll(dir.getDir());   // 把整个工作区交给后续流程
- * }   // 此处整棵工作区被递归清理
+ * TempDirectory workDir;
+ * try {
+ *     workDir = TempDirectory.create("upload-");
+ * } catch (UncheckedIOException e) {
+ *     // 环境性故障（如磁盘满、无权限）
+ *     throw new RuntimeException("创建工作区失败", e.getCause());
+ * }
+ * try (workDir) {
+ *     try {
+ *         workDir.writeString("a/b.txt", "hello");
+ *         workDir.newDirectory("out");
+ *     } catch (UncheckedIOException e) {
+ *         // 环境性故障
+ *         throw new RuntimeException("写入工作区失败", e.getCause());
+ *     }
+ * }
  * }</pre>
+ * 清理失败同样抛非受检 IO 异常，需要处理时在资源块外层捕获。
+ *
+ * <p>不关心失败粒度时，整体接收即可：
+ * <pre>{@code
+ * try (TempDirectory workDir = TempDirectory.create("upload-")) {
+ *     workDir.writeString("a/b.txt", "hello");
+ *     workDir.copyIn(sourceFile, "in/source.txt");
+ * } catch (UncheckedIOException e) {
+ *     throw new RuntimeException("工作区处理失败", e.getCause());
+ * }
+ * }</pre>
+ *
+ * <h2>异常口径</h2>
+ * 全部入口（含创建与清理）统一抛出非受检的 IO 异常；临时目录的 IO 失败
+ * 属于环境性故障（磁盘满、权限等），调用方按业务需要统一接住并转换即可，
+ * 失败的具体来源由捕获位置区分。
  *
  * <h2>生命周期</h2>
  * <ul>
@@ -61,9 +91,9 @@ public class TempDirectory implements AutoCloseable {
      * }</pre>
      *
      * @return 工作区实例，根目录已创建
-     * @throws IOException 目录创建失败
+     * @throws UncheckedIOException 目录创建失败
      */
-    public static TempDirectory create() throws IOException {
+    public static TempDirectory create() {
         return create(null);
     }
 
@@ -77,11 +107,15 @@ public class TempDirectory implements AutoCloseable {
      *
      * @param prefix 目录名前缀，传空表示不带前缀
      * @return 工作区实例，根目录已创建
-     * @throws IOException 目录创建失败
+     * @throws UncheckedIOException 目录创建失败
      */
-    public static TempDirectory create(String prefix) throws IOException {
-        Path tmp = Paths.get(System.getProperty("java.io.tmpdir"));
-        return new TempDirectory(Files.createTempDirectory(tmp, prefix));
+    public static TempDirectory create(String prefix) {
+        try {
+            Path tmp = Paths.get(System.getProperty("java.io.tmpdir"));
+            return new TempDirectory(Files.createTempDirectory(tmp, prefix));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /**
@@ -92,12 +126,16 @@ public class TempDirectory implements AutoCloseable {
      *
      * @param relativePath 工作区内相对路径
      * @return 创建后的文件路径
-     * @throws IOException 文件或父目录创建失败
+     * @throws UncheckedIOException 文件或父目录创建失败
      */
-    public Path newFile(String relativePath) throws IOException {
+    public Path newFile(String relativePath) {
         Path file = resolveInside(relativePath);
-        Files.createDirectories(file.getParent());
-        Files.createFile(file);
+        try {
+            Files.createDirectories(file.getParent());
+            Files.createFile(file);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
         return file;
     }
 
@@ -109,11 +147,15 @@ public class TempDirectory implements AutoCloseable {
      *
      * @param relativePath 工作区内相对路径
      * @return 创建后的目录路径
-     * @throws IOException 目录创建失败
+     * @throws UncheckedIOException 目录创建失败
      */
-    public Path newDirectory(String relativePath) throws IOException {
+    public Path newDirectory(String relativePath) {
         Path directory = resolveInside(relativePath);
-        Files.createDirectories(directory);
+        try {
+            Files.createDirectories(directory);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
         return directory;
     }
 
@@ -139,12 +181,16 @@ public class TempDirectory implements AutoCloseable {
      * @param relativePath 工作区内相对路径
      * @param content      文本内容
      * @return 写入后的文件路径
-     * @throws IOException 写入失败
+     * @throws UncheckedIOException 写入失败
      */
-    public Path writeString(String relativePath, CharSequence content) throws IOException {
+    public Path writeString(String relativePath, CharSequence content) {
         Path file = resolveInside(relativePath);
-        Files.createDirectories(file.getParent());
-        Files.writeString(file, content);
+        try {
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, content);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
         return file;
     }
 
@@ -156,12 +202,16 @@ public class TempDirectory implements AutoCloseable {
      * @param relativePath 工作区内相对路径
      * @param content      字节内容
      * @return 写入后的文件路径
-     * @throws IOException 写入失败
+     * @throws UncheckedIOException 写入失败
      */
-    public Path writeBytes(String relativePath, byte[] content) throws IOException {
+    public Path writeBytes(String relativePath, byte[] content) {
         Path file = resolveInside(relativePath);
-        Files.createDirectories(file.getParent());
-        Files.write(file, content);
+        try {
+            Files.createDirectories(file.getParent());
+            Files.write(file, content);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
         return file;
     }
 
@@ -179,12 +229,16 @@ public class TempDirectory implements AutoCloseable {
      * @param relativePath 工作区内相对路径
      * @param content      输入流
      * @return 写入后的文件路径
-     * @throws IOException 读取流或写入文件失败
+     * @throws UncheckedIOException 读取流或写入文件失败
      */
-    public Path writeStream(String relativePath, InputStream content) throws IOException {
+    public Path writeStream(String relativePath, InputStream content) {
         Path file = resolveInside(relativePath);
-        Files.createDirectories(file.getParent());
-        Files.copy(content, file, StandardCopyOption.REPLACE_EXISTING);
+        try {
+            Files.createDirectories(file.getParent());
+            Files.copy(content, file, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
         return file;
     }
 
@@ -201,16 +255,20 @@ public class TempDirectory implements AutoCloseable {
      * @param source       外部文件或目录
      * @param relativePath 工作区内相对路径
      * @return 拷贝后的目标路径
-     * @throws IOException 拷贝失败
+     * @throws UncheckedIOException 拷贝失败
      */
-    public Path copyIn(Path source, String relativePath) throws IOException {
+    public Path copyIn(Path source, String relativePath) {
         Path target = resolveInside(relativePath);
-        if (Files.isDirectory(source)) {
-            copyTree(source, target);
-            return target;
+        try {
+            if (Files.isDirectory(source)) {
+                copyTree(source, target);
+                return target;
+            }
+            Files.createDirectories(target.getParent());
+            Files.copy(source, target);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
-        Files.createDirectories(target.getParent());
-        Files.copy(source, target);
         return target;
     }
 

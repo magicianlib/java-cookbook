@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -204,6 +205,15 @@ public class TempDirectoryTest {
             assertThrows(IllegalArgumentException.class, () -> dir.copyIn(source, "../escape"));
             assertThrows(IllegalArgumentException.class, () -> dir.resolve("../escape.txt"));
             assertThrows(IllegalArgumentException.class, () -> dir.writeString("/absolute/escape.txt", "x"));
+        }
+    }
+
+    @Test
+    public void testWriteFailureWrappedAsUncheckedException() throws Exception {
+        try (TempDirectory dir = TempDirectory.create()) {
+            dir.newFile("blocker.txt");
+
+            assertThrows(UncheckedIOException.class, () -> dir.writeString("blocker.txt/inner.txt", "x"));
         }
     }
 }
